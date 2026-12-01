@@ -131,6 +131,47 @@ impl<S: ThinSuite> Proof<S> {
     }
 }
 
+impl<S: ThinSuite> Proof<S> {
+    /// The challenge `c` and the delinearization scalars `zs` that
+    /// [`Proof::verify`] computes for this proof, by the same calls.
+    ///
+    /// `zs[0]` weights the Schnorr pair `(G, Y)` and `zs[1..]` the pairs of
+    /// `ios`, in order. With these a caller can evaluate the verification
+    /// equation `sum_i zs[i] * (s * I_i - c * O_i) == R` with its own
+    /// arithmetic. The identity checks of [`Proof::verify`] are not made here.
+    pub fn challenge_and_scalars(
+        &self,
+        ios: impl AsRef<[IoPair<S>]>,
+        ad: impl AsRef<[u8]>,
+        pk: &PublicKey<S>,
+    ) -> (ScalarField<S>, Vec<ScalarField<S>>) {
+        let (t, zs) = vrf_transcript_scalars::<S>(*pk, ios, ad);
+        let c = S::challenge(&[&self.r], t);
+        (c, zs)
+    }
+}
+
+impl<S: ThinSuite> Proof<S> {
+    /// Nonce commitment `R`.
+    pub fn r(&self) -> AffinePoint<S> {
+        self.r
+    }
+
+    /// Response scalar `s`.
+    pub fn s(&self) -> ScalarField<S> {
+        self.s
+    }
+
+    /// Build a proof from its parts without validation.
+    ///
+    /// The caller must ensure `r` is on the curve and in the prime-order
+    /// subgroup, as checked deserialization does. The verifiers do not repeat
+    /// these checks.
+    pub fn from_parts_unchecked(r: AffinePoint<S>, s: ScalarField<S>) -> Self {
+        Proof { r, s }
+    }
+}
+
 impl<S: ThinSuite> SecretKey<S> {
     /// Generate a Thin VRF proof. Same as [`Proof::prove`].
     pub fn prove_thin(&self, ios: impl AsRef<[IoPair<S>]>, ad: impl AsRef<[u8]>) -> Proof<S> {

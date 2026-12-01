@@ -317,6 +317,18 @@ impl<S: PedersenSuite> BatchVerifier<S> {
     /// pair is the identity, and `Error::VerificationFailure` if a proof is not
     /// valid. Subgroup membership is not checked (see [`PointWrapper`]).
     pub fn verify(&self) -> Result<(), Error> {
+        self.verify_with(|bases, scalars| {
+            <S::Affine as AffineRepr>::Group::msm_unchecked(bases, scalars)
+        })
+    }
+
+    /// [`Self::verify`] with the multi-scalar multiplication done by `msm`,
+    /// which must return `sum(scalars[i] * bases[i])` for slices of equal
+    /// length. Everything else is as in [`Self::verify`].
+    pub fn verify_with(
+        &self,
+        msm: impl FnOnce(&[AffinePoint<S>], &[ScalarField<S>]) -> <S::Affine as AffineRepr>::Group,
+    ) -> Result<(), Error> {
         let items = &self.items;
         if items.is_empty() {
             return Ok(());
@@ -365,7 +377,7 @@ impl<S: PedersenSuite> BatchVerifier<S> {
         bases.push(S::BLINDING_BASE);
         scalars.push(-b_scalar);
 
-        let res = <S::Affine as AffineRepr>::Group::msm_unchecked(&bases, &scalars);
+        let res = msm(&bases, &scalars);
         if !res.is_zero() {
             return Err(Error::VerificationFailure);
         }
